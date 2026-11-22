@@ -62,11 +62,11 @@ class PortfolioTrack(models.Model):
     email = models.CharField(default="" , blank=True , max_length=50)
     phone_number = models.CharField(default="" , blank=True , max_length=50)
 
-    # Sharing with MatLearn (Vectored Matrix's learning platform), chosen by the owner for each
-    # portfolio; only possible while the account is linked to Vectored Matrix (Profile.vm_user_id).
-    matlearn_show = models.BooleanField(default=False)      # shown on the owner's MatLearn profile
-    matlearn_recruit = models.BooleanField(default=False)   # MatLearn staff may read this CV for recruitment
-    matlearn_contact = models.BooleanField(default=False)   # ... including its email and phone number
+    # Sharing with the Vectored Matrix group, chosen by the owner for each portfolio; only possible
+    # while the account is linked to Vectored Matrix (Profile.vm_user_id). See sharing_views.py.
+    vm_recruit = models.BooleanField(default=False)         # recruiters of any Vectored Matrix company may read this CV
+    vm_contact = models.BooleanField(default=False)         # ... including its email and phone number
+    show_on_matlearn = models.BooleanField(default=False)   # shown on the owner's MatLearn profile
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -330,10 +330,12 @@ def drop_projects_left_in_no_portfolio(sender , **kwargs):
     Portfolio.objects.filter(tracks__isnull=True).delete()
 
 
-class MatLearnView(models.Model):
-    """MatLearn staff opened this portfolio's CV (recruitment). Shown to the owner as a count."""
-    track = models.ForeignKey(PortfolioTrack , on_delete=models.CASCADE , related_name="matlearn_views")
-    # who looked, as MatLearn names them (a staff username), for the owner's peace of mind
+class RecruiterView(models.Model):
+    """A Vectored Matrix company's recruiter opened this portfolio's CV. Shown to the owner."""
+    track = models.ForeignKey(PortfolioTrack , on_delete=models.CASCADE , related_name="recruiter_views")
+    # which company's feed key was used (e.g. "matlearn", "vectoredmatrix")
+    company = models.CharField(max_length=40 , default="")
+    # who looked, as that company names them (a staff username), for the owner's peace of mind
     viewer = models.CharField(max_length=150 , blank=True , default="")
     created_at = models.DateTimeField(auto_now_add=True)
 

@@ -7,7 +7,7 @@ from .analytics_views import RecordVisitView , RecordResumeViewView , VisitorSum
 from .accounts_views import AccountListView , AccountDeleteView
 from .resume_views import ResumeDownloadView , ResumePagesView , ResumePageImageView , ResumeTemplatesView
 from .vmatrix_auth import VMSignInView , VMLinkView , VMCreateView , VMConnectView
-from .matlearn_views import SharingView , SharingUpdateView , FeedPersonView , FeedRecruitListView , FeedRecruitDetailView
+from .sharing_views import SharingView , SharingUpdateView , FeedPersonView , FeedRecruitListView , FeedRecruitDetailView
 
 app_name = "portfolio"
 
@@ -127,15 +127,15 @@ urlpatterns = [
     path("auth/vmatrix/create" , view=VMCreateView.as_view() , name=VMCreateView.name),
     path("auth/vmatrix/connect" , view=VMConnectView.as_view() , name=VMConnectView.name),
 
-    #matlearn/sharing (signed in) lists the owner's portfolios with their MatLearn switches
-    #matlearn/sharing/<id> (signed in, PATCH) changes show / recruit / contact for one portfolio
-    #matlearn/feed/... is read by MatLearn's server only (X-MatLearn-Key): what owners switched on
+    #sharing (signed in) lists the owner's portfolios with their sharing switches and recruiter views
+    #sharing/<id> (signed in, PATCH) changes recruit / contact / show_on_matlearn for one portfolio
+    #feed/... is read by Vectored Matrix companies' servers only (X-Feed-Key): what owners switched on
 
-    path("matlearn/sharing" , view=SharingView.as_view() , name=SharingView.name),
-    path("matlearn/sharing/<int:pk>" , view=SharingUpdateView.as_view() , name=SharingUpdateView.name),
-    path("matlearn/feed/people/<str:vm_user_id>" , view=FeedPersonView.as_view() , name=FeedPersonView.name),
-    path("matlearn/feed/recruit" , view=FeedRecruitListView.as_view() , name=FeedRecruitListView.name),
-    path("matlearn/feed/recruit/<int:pk>" , view=FeedRecruitDetailView.as_view() , name=FeedRecruitDetailView.name),
+    path("sharing" , view=SharingView.as_view() , name=SharingView.name),
+    path("sharing/<int:pk>" , view=SharingUpdateView.as_view() , name=SharingUpdateView.name),
+    path("feed/people/<str:vm_user_id>" , view=FeedPersonView.as_view() , name=FeedPersonView.name),
+    path("feed/recruit" , view=FeedRecruitListView.as_view() , name=FeedRecruitListView.name),
+    path("feed/recruit/<int:pk>" , view=FeedRecruitDetailView.as_view() , name=FeedRecruitDetailView.name),
 
     #analytics/visit is the public beacon the site calls on every page open (always 204)
     #analytics/summary is the owner-only visitor report (landing page, signed in)

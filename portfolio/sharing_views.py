@@ -1,16 +1,17 @@
 """
-Sharing portfolios with MatLearn (Vectored Matrix's learning platform).
+Sharing portfolios with the Vectored Matrix group (recruitment across every company, and display
+on a company's own platform such as MatLearn).
 
-The owner decides, per portfolio, with three switches on their account page:
-  show     - shown on their MatLearn profile (a summary and a link to the public page)
-  recruit  - MatLearn staff may read the full CV, read-only, to find tutors
-  contact  - ... including the portfolio's email and phone number (only with recruit)
+The owner decides, per portfolio, with switches on their account page:
+  recruit          - recruiters of any Vectored Matrix company may read the full CV, read-only
+  contact          - ... including the portfolio's email and phone number (only with recruit)
+  show_on_matlearn - shown on their MatLearn profile (a summary and a link to the public page)
 Switching anything on needs the account linked to Vectored Matrix (Profile.vm_user_id): that is how
-MatLearn knows whose portfolio it is. Disconnecting Vectored Matrix turns everything off.
+a company knows whose portfolio it is. Disconnecting Vectored Matrix turns everything off.
 
-MatLearn reads only what is switched on, server to server, with a secret key (MATLEARN_FEED_KEY in
-the X-MatLearn-Key header) that never reaches a browser. Every CV it opens is logged, and the owner
-sees how many times MatLearn recruiters looked.
+Companies read only what is switched on, server to server, each with its own secret (FEED_KEYS,
+sent as X-Feed-Key) that never reaches a browser, so one company can be cut off on its own. Every
+CV opened is logged with the company and the viewer, and the owner sees it.
 """
 import hmac
 
@@ -21,54 +22,60 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import resume_builder
-from .models import MatLearnView, PortfolioTrack, Profile
+from .models import PortfolioTrack, Profile, RecruiterView
 
-SWITCHES = {"show": "matlearn_show", "recruit": "matlearn_recruit", "contact": "matlearn_contact"}
+# body key -> model field, for the owner's switches
+SWITCHES = {"recruit": "vm_recruit", "contact": "vm_contact", "show_on_matlearn": "show_on_matlearn"}
+# which display switch each company's platform reads (more companies can be added here)
+SHOW_FIELD_FOR = {"matlearn": "show_on_matlearn"}
 PAGE_MAX = 50
 
 
 # --- the owner's switches --------------------------------------------------------------------
 
 
-def _sharing_item(track, views=0, last_viewed=None):
+def _views_by_company(track):
+    rows = track.recruiter_views.values("company").annotate(n=Count("id")).order_by("company")
+    return {row["company"]: row["n"] for row in rows}
+
+
+def _sharing_item(track):
+    last = track.recruiter_views.aggregate(last=Max("created_at"))["last"]
+    by_company = _views_by_company(track)
     return {
         "id": track.id,
         "name": track.name,
         "slug": track.slug,
-        "show": track.matlearn_show,
-        "recruit": track.matlearn_recruit,
-        "contact": track.matlearn_contact,
-        "views": views,
-        "last_viewed": last_viewed,
+        "recruit": track.vm_recruit,
+        "contact": track.vm_contact,
+        "show_on_matlearn": track.show_on_matlearn,
+        "views": sum(by_company.values()),
+        "views_by_company": by_company,
+        "last_viewed": last,
     }
 
 
 def turn_off_sharing(profile):
     """Every portfolio of `profile` stops being shared (used when Vectored Matrix is disconnected)."""
-    PortfolioTrack.objects.filter(profile=profile).update(matlearn_show=False, matlearn_recruit=False, matlearn_contact=False)
+    PortfolioTrack.objects.filter(profile=profile).update(**{field: False for field in SWITCHES.values()})
 
 
 class SharingView(APIView):
-    """GET: the signed-in owner's portfolios with their MatLearn switches and recruiter view counts."""
-    name = "matlearn_sharing"
+    """GET: the signed-in owner's portfolios with their sharing switches and recruiter views."""
+    name = "sharing"
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
         profile = Profile.objects.filter(user=request.user).first()
         if profile is None:
             return Response({"detail": "This account has no profile."}, status=400)
-        tracks = PortfolioTrack.objects.filter(profile=profile).annotate(
-            view_count=Count("matlearn_views"), last_view=Max("matlearn_views__created_at")
-        )
-        return Response({
-            "linked": bool(profile.vm_user_id),
-            "portfolios": [_sharing_item(t, t.view_count, t.last_view) for t in tracks],
-        })
+        tracks = PortfolioTrack.objects.filter(profile=profile)
+        return Response({"linked": bool(profile.vm_user_id), "portfolios": [_sharing_item(t) for t in tracks]})
 
 
 class SharingUpdateView(APIView):
-    """PATCH {show?, recruit?, contact?} for one of the signed-in owner's portfolios."""
-    name = "matlearn_sharing_update"
+    """PATCH {recruit?, contact?, show_on_matlearn?} for one of the signed-in owner's portfolios."""
+    name = "sharing_update"
     permission_classes = [IsAuthenticated]
 
     def patch(self, request, pk):
@@ -86,32 +93,35 @@ class SharingUpdateView(APIView):
             return Response({"detail": "Nothing to change."}, status=400)
         for field, value in changes.items():
             setattr(track, field, value)
-        if not track.matlearn_recruit:
-            track.matlearn_contact = False   # contact details only ever go with the CV
-        if (track.matlearn_show or track.matlearn_recruit) and not track.profile.vm_user_id:
-            return Response({"detail": "Connect Vectored Matrix first, so MatLearn knows this portfolio is yours."}, status=400)
+        if not track.vm_recruit:
+            track.vm_contact = False   # contact details only ever go with the CV
+        if (track.vm_recruit or track.show_on_matlearn) and not track.profile.vm_user_id:
+            return Response({"detail": "Connect Vectored Matrix first, so the companies know this portfolio is yours."}, status=400)
         track.save(update_fields=list(SWITCHES.values()))
-        stats = track.matlearn_views.aggregate(n=Count("id"), last=Max("created_at"))
-        return Response(_sharing_item(track, stats["n"], stats["last"]))
+        return Response(_sharing_item(track))
 
 
-# --- MatLearn's server-to-server feed ------------------------------------------------------------
+# --- the companies' server-to-server feed ------------------------------------------------------
 
 
-def _feed_problem(request):
-    """None when the request carries MatLearn's key, else the response to send."""
-    expected = settings.MATLEARN_FEED_KEY
-    if not expected:
-        return Response({"detail": "The MatLearn feed is not set up."}, status=503)
-    given = request.headers.get("X-MatLearn-Key") or ""
-    if not hmac.compare_digest(given.encode(), expected.encode()):
-        return Response({"detail": "Not allowed."}, status=403)
-    return None
+def _company_or_problem(request):
+    """(company, None) for a known feed key, else (None, the response to send)."""
+    if not settings.FEED_KEYS:
+        return None, Response({"detail": "The feed is not set up."}, status=503)
+    given = (request.headers.get("X-Feed-Key") or "").encode()
+    for company, key in settings.FEED_KEYS.items():
+        if hmac.compare_digest(given, key.encode()):
+            return company, None
+    return None, Response({"detail": "Not allowed."}, status=403)
 
 
 def _live(queryset):
     """Only portfolios of active accounts that are linked to Vectored Matrix."""
     return queryset.filter(profile__user__is_active=True, profile__vm_user_id__isnull=False)
+
+
+def _related(queryset):
+    return queryset.select_related("profile__user", "about")
 
 
 def _summary(track):
@@ -131,35 +141,32 @@ def _summary(track):
     }
 
 
-def _related(queryset):
-    return queryset.select_related("profile__user", "about")
-
-
 class FeedPersonView(APIView):
-    """GET: the portfolios one Vectored Matrix account chose to show on MatLearn (for their MatLearn profile)."""
-    name = "matlearn_feed_person"
+    """GET: the portfolios one Vectored Matrix account chose to show on the calling company's platform."""
+    name = "feed_person"
     authentication_classes = []
     permission_classes = [AllowAny]
 
     def get(self, request, vm_user_id):
-        problem = _feed_problem(request)
+        company, problem = _company_or_problem(request)
         if problem:
             return problem
         profile = Profile.objects.filter(vm_user_id=vm_user_id, user__is_active=True).first()
         if profile is None:
             return Response({"has_account": False, "portfolios": []})
-        shown = _related(PortfolioTrack.objects.filter(profile=profile, matlearn_show=True))
+        field = SHOW_FIELD_FOR.get(company)
+        shown = _related(PortfolioTrack.objects.filter(profile=profile, **{field: True})) if field else []
         return Response({"has_account": True, "portfolios": [_summary(t) for t in shown]})
 
 
 class FeedRecruitListView(APIView):
-    """GET ?q=&location=&limit=&offset=: CVs shared for recruitment (summaries only, no contact details)."""
-    name = "matlearn_feed_recruit"
+    """GET ?q=&location=&limit=&offset=: CVs shared with Vectored Matrix recruiters (summaries, no contact details)."""
+    name = "feed_recruit"
     authentication_classes = []
     permission_classes = [AllowAny]
 
     def get(self, request):
-        problem = _feed_problem(request)
+        _company, problem = _company_or_problem(request)
         if problem:
             return problem
         try:
@@ -167,7 +174,7 @@ class FeedRecruitListView(APIView):
             offset = max(0, int(request.query_params.get("offset", 0)))
         except ValueError:
             return Response({"detail": "limit and offset must be numbers."}, status=400)
-        tracks = _live(PortfolioTrack.objects.filter(matlearn_recruit=True))
+        tracks = _live(PortfolioTrack.objects.filter(vm_recruit=True))
         q = " ".join(str(request.query_params.get("q", "")).split())[:100]
         if q:
             tracks = tracks.filter(
@@ -189,21 +196,21 @@ class FeedRecruitListView(APIView):
 
 
 class FeedRecruitDetailView(APIView):
-    """GET ?viewer=<staff name>: one shared CV, read-only. Contact details only if the owner allowed them. Logged."""
-    name = "matlearn_feed_recruit_detail"
+    """GET ?viewer=<staff name>: one shared CV, read-only. Contact details only if allowed. Logged."""
+    name = "feed_recruit_detail"
     authentication_classes = []
     permission_classes = [AllowAny]
 
     def get(self, request, pk):
-        problem = _feed_problem(request)
+        company, problem = _company_or_problem(request)
         if problem:
             return problem
-        track = _live(_related(PortfolioTrack.objects.filter(pk=pk, matlearn_recruit=True))).first()
+        track = _live(_related(PortfolioTrack.objects.filter(pk=pk, vm_recruit=True))).first()
         if track is None:
             return Response({"detail": "Not shared."}, status=404)
         cv = resume_builder.collect(track, settings.SITE_URL)
         cv.pop("today", None)
-        if not track.matlearn_contact:
+        if not track.vm_contact:
             cv["contact"] = [track.location] if track.location else []
-        MatLearnView.objects.create(track=track, viewer=str(request.query_params.get("viewer", ""))[:150])
-        return Response({**_summary(track), "contact_shared": track.matlearn_contact, "cv": cv})
+        RecruiterView.objects.create(track=track, company=company, viewer=str(request.query_params.get("viewer", ""))[:150])
+        return Response({**_summary(track), "contact_shared": track.vm_contact, "cv": cv})
