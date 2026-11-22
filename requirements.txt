@@ -12,6 +12,8 @@ psycopg2-binary==2.9.12
 gunicorn==23.0.0
 djangorestframework-simplejwt==5.5.1
 pyjwt==2.13.0
+# checks Vectored Matrix (Supabase) sign-in tokens, which are signed with ES256/RS256
+cryptography==48.0.1
 
 # resume export (PDF, Word, read-only page images)
 reportlab==5.0.1

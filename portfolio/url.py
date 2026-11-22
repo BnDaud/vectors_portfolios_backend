@@ -6,6 +6,7 @@ from .auth_views import CsrfPrimeView , SignupView , GoogleLoginView , GoogleLin
 from .analytics_views import RecordVisitView , RecordResumeViewView , VisitorSummaryView
 from .accounts_views import AccountListView , AccountDeleteView
 from .resume_views import ResumeDownloadView , ResumePagesView , ResumePageImageView , ResumeTemplatesView
+from .vmatrix_auth import VMSignInView , VMLinkView , VMCreateView , VMConnectView
 
 app_name = "portfolio"
 
@@ -114,6 +115,16 @@ urlpatterns = [
     path("auth/account-status" , view=AccountStatusView.as_view() , name=AccountStatusView.name),
     path("auth/me" , view=MeView.as_view() , name=MeView.name),
     path("auth/change-password" , view=ChangePasswordView.as_view() , name=ChangePasswordView.name),
+
+    #auth/vmatrix signs in with a Vectored Matrix account (body: access_token from Supabase)
+    #auth/vmatrix/link links it to an existing portfolio account (old password or old Google), then signs in
+    #auth/vmatrix/create starts a new portfolio account for it
+    #auth/vmatrix/connect (signed in) connects or disconnects it
+
+    path("auth/vmatrix" , view=VMSignInView.as_view() , name=VMSignInView.name),
+    path("auth/vmatrix/link" , view=VMLinkView.as_view() , name=VMLinkView.name),
+    path("auth/vmatrix/create" , view=VMCreateView.as_view() , name=VMCreateView.name),
+    path("auth/vmatrix/connect" , view=VMConnectView.as_view() , name=VMConnectView.name),
 
     #analytics/visit is the public beacon the site calls on every page open (always 204)
     #analytics/summary is the owner-only visitor report (landing page, signed in)

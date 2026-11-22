@@ -26,6 +26,9 @@ class Profile(models.Model):
     max_portfolios = models.PositiveSmallIntegerField(null=True , blank=True , default=None)
     # Google's id for an account that signs in with Google (never shown anywhere).
     google_sub = models.CharField(max_length=255 , unique=True , null=True , blank=True , editable=False)
+    # The Vectored Matrix account (its Supabase user id) this account is linked to, if any.
+    # Set only by proving both sides (see vmatrix_auth.py); never shown anywhere.
+    vm_user_id = models.CharField(max_length=64 , unique=True , null=True , blank=True , editable=False)
 
     def __str__(self):
         return self.user.username

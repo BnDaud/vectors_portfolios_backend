@@ -106,6 +106,9 @@ CSRF_COOKIE_SAMESITE = COOKIE_SAMESITE
 SITE_OWNER_USERNAME = config("SITE_OWNER_USERNAME", default="Vector")
 
 # "Continue with Google": the OAuth client id (public, not a secret). Empty switches Google sign-in off.
+# Vectored Matrix sign-in: the shared Supabase project's address (public). Empty turns it off.
+VM_SUPABASE_URL = config("VM_SUPABASE_URL", default="").rstrip("/")
+
 GOOGLE_CLIENT_ID = config("GOOGLE_CLIENT_ID", default="392357048235-9atth9opmrr253qgn45q12h7et8q4bh2.apps.googleusercontent.com")
 
 REST_FRAMEWORK = {

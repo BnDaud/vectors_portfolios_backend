@@ -161,7 +161,7 @@ class GoogleLinkView(APIView):
         profile = Profile.objects.filter(user=request.user).first()
         if profile is None or not profile.google_sub:
             return Response({"google": False})
-        if not request.user.has_usable_password():
+        if not (request.user.has_usable_password() or profile.vm_user_id):
             return Response({"detail": "Set a password first, or you would have no way to sign in."}, status=400)
         profile.google_sub = None
         profile.save(update_fields=["google_sub"])
@@ -355,6 +355,7 @@ class MeView(APIView):
                 # which ways this account can sign in
                 "has_password": request.user.has_usable_password(),
                 "google": bool(profile and profile.google_sub),
+                "vmatrix": bool(profile and profile.vm_user_id),
                 # when the account is deleted if nobody visits it before then (None: never)
                 "deletes_on": deletes_on(request.user),
             })

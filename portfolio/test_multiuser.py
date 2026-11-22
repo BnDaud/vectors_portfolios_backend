@@ -54,7 +54,7 @@ class SignupTests(APITestCase):
         self.assertFalse(profile.user.is_staff or profile.user.is_superuser)
         me = self.client.get(f"{API}/auth/me").json()
         deletes_on = me.pop("deletes_on")
-        self.assertEqual(me, {"authenticated": True, "username": "ada", "has_password": True, "google": False})
+        self.assertEqual(me, {"authenticated": True, "username": "ada", "has_password": True, "google": False, "vmatrix": False})
         self.assertTrue(deletes_on.startswith(str(profile.user.date_joined.year + 1)), "a year after sign-up, with no visits yet")
 
     def test_usernames_are_web_address_safe_unique_and_not_reserved(self):
