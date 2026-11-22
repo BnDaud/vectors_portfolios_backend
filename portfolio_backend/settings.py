@@ -109,6 +109,10 @@ SITE_OWNER_USERNAME = config("SITE_OWNER_USERNAME", default="Vector")
 # Vectored Matrix sign-in: the shared Supabase project's address (public). Empty turns it off.
 VM_SUPABASE_URL = config("VM_SUPABASE_URL", default="").rstrip("/")
 
+# MatLearn reads shared portfolios server-to-server with this secret (header X-MatLearn-Key).
+# Empty turns the feed off.
+MATLEARN_FEED_KEY = config("MATLEARN_FEED_KEY", default="")
+
 GOOGLE_CLIENT_ID = config("GOOGLE_CLIENT_ID", default="392357048235-9atth9opmrr253qgn45q12h7et8q4bh2.apps.googleusercontent.com")
 
 REST_FRAMEWORK = {

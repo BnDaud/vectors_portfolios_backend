@@ -35,6 +35,7 @@ from .auth_views import (
     _google_claims,
     _signed_in,
 )
+from .matlearn_views import turn_off_sharing
 from .models import DeletedAccount, Profile
 
 # Accounts made with just a username get a stand-in address like this; it is not a real email.
@@ -280,4 +281,5 @@ class VMConnectView(APIView):
             return Response({"detail": "Set a password first, or you would have no way to sign in."}, status=400)
         profile.vm_user_id = None
         profile.save(update_fields=["vm_user_id"])
+        turn_off_sharing(profile)   # MatLearn can no longer tell whose it is
         return Response({"vmatrix": False})
