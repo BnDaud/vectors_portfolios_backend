@@ -87,9 +87,9 @@ def current_year():
 # Cap for the optional short description on resume/education/skill entries,
 # kept small so the resume board on the portfolio page can't be overrun.
 ENTRY_DESCRIPTION_MAX = 240
-# A project's optional one-liner, shown on the drawn resume designs next to its
-# thumbnail; short so a card stays a few lines tall.
-PROJECT_DESCRIPTION_MAX = 160
+# A project's optional description, shown on the drawn resume designs next to its
+# thumbnail and on the portfolio page.
+PROJECT_DESCRIPTION_MAX = 1000
 
 
 class About(models.Model):
